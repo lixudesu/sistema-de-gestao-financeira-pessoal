@@ -7,9 +7,14 @@
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
-    "app": "node server.js"
+    "start": "node --env-file-if-exists=dados/.env server.js",
+    "app": "npm start"
   },
   "devDependencies": {
     "vite": "^7.2.4"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
+    "lucide": "0.468.0"
   }
 }

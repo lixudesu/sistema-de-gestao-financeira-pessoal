@@ -1,0 +1,15 @@
+name: sf-financeiro
+
+services:
+  sf:
+    build: .
+    ports:
+      - "${SF_BIND_ADDRESS:-127.0.0.1}:${SF_PUBLIC_PORT:-4173}:4173"
+    environment:
+      SF_SECURE_COOKIES: "${SF_SECURE_COOKIES:-0}"
+    volumes:
+      - dados:/data
+    restart: unless-stopped
+
+volumes:
+  dados:

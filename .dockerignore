@@ -1,0 +1,14 @@
+*
+!package.json
+!package-lock.json
+!index.html
+!app.js
+!vite.config.js
+!styles.css
+!server.js
+!accounts.js
+!src/
+!src/**
+dados/
+save/
+.env*

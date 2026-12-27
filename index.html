@@ -2,499 +2,58 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SF Sistema de Organização Financeira</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-    <noscript>
-      <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-    </noscript>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7f8" />
+    <title>SF · Organização Financeira</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <div class="aero-orb orb-one"></div>
-    <div class="aero-orb orb-two"></div>
-    <div class="aero-orb orb-three"></div>
-
-    <main class="app-shell">
-      <header class="topbar glass-panel">
-        <div>
-          <p class="eyebrow">SF planner</p>
-          <h1>Sistema de Organização Financeira</h1>
-          <p class="subtitle">Uma planilha simples, bonita e automática para contas, assinaturas, crédito e sobras do mês.</p>
+    <section class="account-gate panel" id="account-gate" aria-labelledby="account-title" hidden>
+      <div class="brand"><b>SF</b> Finanças</div>
+      <h1 id="account-title">Sua planilha</h1>
+      <p>Entre ou crie uma conta para abrir sua planilha.</p>
+      <form id="account-form" method="post">
+        <label>
+          Nome
+          <input name="name" type="text" autocomplete="username" required maxlength="40" />
+        </label>
+        <label>
+          Senha
+          <input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" />
+        </label>
+        <div class="account-actions">
+          <button type="submit" class="primary" value="login">Entrar</button>
+          <button type="submit" class="secondary" value="register">Criar conta</button>
         </div>
-        <nav class="nav-pills" aria-label="Navegação principal">
-          <button class="nav-pill active" data-view-target="dashboard">Início</button>
-          <button class="nav-pill" data-view-target="subscriptions">Assinaturas</button>
-          <button class="nav-pill" data-view-target="charges">A Receber</button>
-          <button class="nav-pill" data-view-target="credits">Crédito</button>
-          <button class="nav-pill" data-view-target="templates">Contas fixas</button>
-          <button class="nav-pill" data-view-target="annual">Resultado Anual</button>
-          <button class="nav-pill" data-view-target="settings">Configuração</button>
-        </nav>
-      </header>
-
-      <section class="view active" id="dashboard-view">
-        <section class="dashboard-grid">
-          <article class="month-hero glass-panel">
-            <div>
-              <p class="eyebrow">mês selecionado</p>
-              <h2 id="selected-month-title">Abril 2026</h2>
-              <p id="selected-year-copy">Dados separados por ano para nada sumir quando virar o calendário.</p>
-            </div>
-            <div class="year-switcher">
-              <button class="icon-button" data-action="prev-year" aria-label="Ano anterior">‹</button>
-              <strong id="selected-year">2026</strong>
-              <button class="icon-button" data-action="next-year" aria-label="Próximo ano">›</button>
-            </div>
-          </article>
-
-          <article class="calendar-card glass-panel">
-            <div class="section-heading compact">
-              <div>
-                <p class="eyebrow">calendário</p>
-                <h3 id="calendar-title">Abril</h3>
-              </div>
-              <span id="today-chip" class="soft-chip">Hoje</span>
-            </div>
-            <div class="calendar-grid" id="calendar-grid"></div>
-            <div class="calendar-popover" id="calendar-popover" hidden></div>
-          </article>
-        </section>
-
-        <section class="month-tabs glass-panel" id="month-tabs" aria-label="Meses do ano"></section>
-
-        <section class="summary-strip" id="summary-strip"></section>
-
-        <section class="content-grid">
-          <article class="glass-panel month-panel">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">renda</p>
-                <h3>Salário e extras do mês</h3>
-              </div>
-              <span class="soft-chip" id="income-status">R$ 0,00</span>
-            </div>
-            <form class="form-grid" id="income-form">
-              <label>
-                Salário deste mês
-                <input id="base-salary" type="number" min="0" step="0.01" placeholder="Ex: 2500" />
-              </label>
-              <button class="primary-button" type="submit">Salvar salário</button>
-              <button class="small-action" type="button" data-action="use-default-salary">Usar padrão</button>
-            </form>
-            <form class="form-grid" id="extra-form">
-              <label>
-                Extra
-                <input id="extra-name" type="text" placeholder="Ex: freela, venda, bônus" required />
-              </label>
-              <label>
-                Valor
-                <input id="extra-value" type="number" min="0" step="0.01" placeholder="0,00" required />
-              </label>
-              <button class="primary-button" type="submit">Adicionar extra</button>
-            </form>
-            <div class="item-list padded" id="extras-list"></div>
-          </article>
-
-          <article class="glass-panel month-panel">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">contas do mês</p>
-                <h3>Adicionar conta neste mês</h3>
-              </div>
-            </div>
-            <form class="form-grid" id="bill-form">
-              <label>
-                Nome da conta
-                <input id="bill-name" type="text" placeholder="Ex: Mercado, remédio, internet" required />
-              </label>
-              <label>
-                Valor
-                <input id="bill-value" type="number" min="0" step="0.01" placeholder="0,00" required />
-              </label>
-              <label>
-                Vencimento
-                <input id="bill-day" type="number" min="1" max="31" placeholder="Dia" required />
-              </label>
-              <button class="primary-button" type="submit">Adicionar conta</button>
-            </form>
-          </article>
-        </section>
-
-        <section class="list-layout">
-          <article class="glass-panel">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">mês</p>
-                <h3>Contas para pagar</h3>
-              </div>
-              <div class="filter-group" aria-label="Filtrar contas">
-                <button class="filter-pill active" data-filter="all">Tudo</button>
-                <button class="filter-pill" data-filter="subscription">Assinaturas</button>
-                <button class="filter-pill" data-filter="credit">Crédito</button>
-                <button class="filter-pill" data-filter="template">Contas fixas</button>
-                <button class="filter-pill" data-filter="bill">Contas do mês</button>
-              </div>
-            </div>
-            <span class="soft-chip count-chip" id="bill-count">0 itens</span>
-            <div class="item-list" id="month-items"></div>
-            <button class="list-toggle" id="month-items-toggle" type="button" hidden>Ver mais</button>
-          </article>
-
-          <article class="glass-panel insight-panel">
-            <div class="section-heading">
-              <div>
-                <p class="eyebrow">mês</p>
-                <h3>A receber</h3>
-              </div>
-              <div class="filter-group" aria-label="Filtrar a receber">
-                <button class="filter-pill active" data-receivable-filter="all">Tudo</button>
-                <button class="filter-pill" data-receivable-filter="once">Pagamento único</button>
-              </div>
-            </div>
-            <span class="soft-chip count-chip" id="receivable-count">0 itens</span>
-            <div class="item-list" id="receivable-items"></div>
-            <button class="list-toggle" id="receivable-items-toggle" type="button" hidden>Ver mais</button>
-          </article>
-        </section>
-
-        <section class="category-breakdown" id="monthly-category-breakdown"></section>
-
-        <section class="month-result-layout">
-          <article class="glass-panel insight-panel month-result-panel">
-            <p class="eyebrow">resultado do mês</p>
-            <h3 id="month-leftover">R$ 0,00</h3>
-            <p id="month-result-description">Resumo do que entrou, foi pago e ainda ficou em aberto neste mês.</p>
-            <div class="mini-ledger" id="mini-ledger"></div>
-          </article>
-        </section>
-      </section>
-
-      <section class="view" id="subscriptions-view">
-        <article class="glass-panel wide-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">automático</p>
-              <h2>Assinaturas</h2>
-              <p>Cadastre uma vez e elas aparecem automaticamente em todos os meses.</p>
-            </div>
-          </div>
-          <form class="form-grid subscription-grid" id="subscription-form">
-            <label>
-              Nome
-              <input id="subscription-name" type="text" placeholder="Ex: Spotify, Netflix" required />
-            </label>
-            <label>
-              Valor
-              <input id="subscription-value" type="number" min="0" step="0.01" placeholder="0,00" required />
-            </label>
-            <label>
-              Vencimento
-              <input id="subscription-day" type="number" min="1" max="31" placeholder="Dia" required />
-            </label>
-            <label>
-              Frequência
-              <select id="subscription-frequency">
-                <option value="monthly">Mensal</option>
-                <option value="annual">Anual</option>
-              </select>
-            </label>
-            <label id="subscription-month-wrap" class="is-hidden">
-              Mês
-              <select id="subscription-month"></select>
-            </label>
-            <button class="primary-button" type="submit">Adicionar assinatura</button>
-          </form>
-          <div class="item-list padded" id="subscription-list"></div>
-        </article>
-      </section>
-
-      <section class="view" id="charges-view">
-        <article class="glass-panel wide-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">a receber</p>
-              <h2>A receber</h2>
-              <p>Use para valores que outras pessoas precisam te pagar. Eles aparecem todo mês até você apagar.</p>
-            </div>
-          </div>
-          <form class="form-grid charge-grid" id="charge-form">
-            <label>
-              Nome
-              <input id="charge-name" type="text" placeholder="Ex: Ana, João" required />
-            </label>
-            <label>
-              Descrição
-              <input id="charge-description" type="text" placeholder="Ex: metade do Spotify" required />
-            </label>
-            <label>
-              Valor
-              <input id="charge-value" type="number" min="0" step="0.01" placeholder="0,00" required />
-            </label>
-            <label>
-              Dia
-              <input id="charge-day" type="number" min="1" max="31" placeholder="Dia" required />
-            </label>
-            <label>
-              Frequência
-              <select id="charge-frequency">
-                <option value="monthly">Mensal</option>
-                <option value="annual">Anual</option>
-                <option value="once">Pagamento Único</option>
-              </select>
-            </label>
-            <label id="charge-month-wrap" class="is-hidden">
-              Mês
-              <select id="charge-month"></select>
-            </label>
-            <button class="primary-button" type="submit">Adicionar item</button>
-          </form>
-          <div class="item-list padded" id="charge-list"></div>
-          <div class="subsection-block">
-            <div class="section-heading compact">
-              <div>
-                <p class="eyebrow">histórico</p>
-                <h3>Pagamentos Únicos Feitos</h3>
-              </div>
-            </div>
-            <div class="item-list padded" id="charge-paid-list"></div>
-          </div>
-        </article>
-      </section>
-
-      <section class="view" id="credits-view">
-        <article class="glass-panel wide-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">parcelas</p>
-              <h2>Crédito, empréstimos e compras parceladas</h2>
-              <p>Controle parcelas pagas, vencimentos e alertas de atraso. Parcelas não marcadas acumulam no mês seguinte.</p>
-            </div>
-          </div>
-          <form class="form-grid five" id="credit-form">
-            <label>
-              Nome
-              <input id="credit-name" type="text" placeholder="Ex: Empréstimo, notebook" required />
-            </label>
-            <label>
-              Valor da parcela
-              <input id="credit-value" type="number" min="0" step="0.01" placeholder="0,00" required />
-            </label>
-            <label>
-              Parcelas
-              <input id="credit-installments" type="number" min="1" step="1" placeholder="12" required />
-            </label>
-            <label>
-              Vencimento
-              <input id="credit-day" type="number" min="1" max="31" placeholder="Dia" required />
-            </label>
-            <button class="primary-button" type="submit">Adicionar crédito</button>
-          </form>
-          <div class="item-list padded" id="credit-list"></div>
-        </article>
-      </section>
-
-      <section class="view" id="templates-view">
-        <article class="glass-panel wide-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">recorrente e previsível</p>
-              <h2>Contas fixas</h2>
-              <p>Cadastre internet, plano de saúde e outras contas recorrentes. Se variam, deixe para preencher manualmente por mês.</p>
-            </div>
-          </div>
-          <form class="form-grid five" id="template-form">
-            <label>
-              Nome da conta fixa
-              <input id="template-name" type="text" placeholder="Ex: Internet, plano de saúde" required />
-            </label>
-            <label>
-              Valor padrão
-              <input id="template-value" type="number" min="0" step="0.01" placeholder="Opcional" />
-            </label>
-            <label>
-              Vencimento
-              <input id="template-day" type="number" min="1" max="31" placeholder="Dia" required />
-            </label>
-            <label class="check-label">
-              <input id="template-manual" type="checkbox" />
-              Preencher manualmente por mês
-            </label>
-            <button class="primary-button" type="submit">Criar conta fixa</button>
-          </form>
-          <div class="item-list padded" id="template-list"></div>
-        </article>
-      </section>
-
-      <section class="view" id="annual-view">
-        <article class="glass-panel wide-panel annual-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">visão anual</p>
-              <h2 id="annual-title">Resultado anual</h2>
-              <p id="annual-subtitle">Uma visão do ano selecionado até o momento, com créditos mostrados como total contratado no sistema.</p>
-            </div>
-          </div>
-
-          <section class="annual-groups">
-            <article class="inner-glass annual-group">
-              <div class="section-heading compact">
-                <div>
-                  <p class="eyebrow">receita</p>
-                  <h3>Receita total</h3>
-                  <p class="annual-copy" id="annual-revenue-copy"></p>
-                </div>
-              </div>
-              <section class="annual-summary annual-group-grid" id="annual-revenue-summary"></section>
-            </article>
-
-            <article class="inner-glass annual-group">
-              <div class="section-heading compact">
-                <div>
-                  <p class="eyebrow">assinaturas</p>
-                  <h3>Assinaturas</h3>
-                  <p class="annual-copy" id="annual-subscription-copy"></p>
-                </div>
-              </div>
-              <section class="annual-summary annual-group-grid" id="annual-subscription-summary"></section>
-            </article>
-
-            <article class="inner-glass annual-group">
-              <div class="section-heading compact">
-                <div>
-                  <p class="eyebrow">créditos</p>
-                  <h3>Créditos</h3>
-                  <p class="annual-copy" id="annual-credit-copy"></p>
-                </div>
-              </div>
-              <section class="annual-summary annual-group-grid" id="annual-credit-summary"></section>
-            </article>
-          </section>
-
-          <section class="annual-visual-grid">
-            <article class="inner-glass">
-              <div class="section-heading compact">
-                <div>
-                  <p class="eyebrow">categorias</p>
-                  <h3>Distribuição geral</h3>
-                </div>
-              </div>
-              <div class="pie-wrap">
-                <div class="pie-chart" id="annual-pie"></div>
-                <div class="pie-legend" id="annual-legend"></div>
-              </div>
-            </article>
-
-            <article class="inner-glass">
-              <div class="section-heading compact">
-                <div>
-                  <p class="eyebrow">ano selecionado</p>
-                  <h3>Movimento por mês</h3>
-                </div>
-              </div>
-              <div class="bar-chart" id="annual-bars"></div>
-            </article>
-          </section>
-
-          <div class="item-list padded" id="annual-month-list"></div>
-        </article>
-      </section>
-
-      <section class="view" id="settings-view">
-        <article class="glass-panel wide-panel">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow">base</p>
-              <h2>Configuração inicial</h2>
-              <p>Defina o salário padrão. Cada mês ainda pode ter um salário próprio se receber mais, menos ou parar de receber.</p>
-            </div>
-          </div>
-          <form class="form-grid" id="settings-form">
-            <label>
-              Salário padrão
-              <input id="settings-salary" type="number" min="0" step="0.01" placeholder="Ex: 2500" />
-            </label>
-            <button class="primary-button" type="submit">Salvar configuração</button>
-            <button class="small-action" type="button" data-action="export-backup">Exportar backup</button>
-            <button class="small-action" type="button" data-action="import-backup">Importar backup</button>
-            <button class="danger-button" type="button" data-action="reset-data">Apagar tudo</button>
-          </form>
-          <input id="backup-file-input" type="file" accept="application/json,.json" hidden />
-          <p class="settings-note">O backup baixa um arquivo `.json` com todos os dados. Você também pode importar esse arquivo depois para restaurar tudo.</p>
-        </article>
-      </section>
-    </main>
-
-    <dialog class="edit-dialog" id="recurring-edit-dialog">
-      <form method="dialog" class="edit-dialog-inner" id="recurring-edit-form">
-        <div class="section-heading compact">
-          <div>
-            <p class="eyebrow">editar</p>
-            <h3 id="edit-dialog-title">Editar item recorrente</h3>
-          </div>
-        </div>
-
-        <div class="form-grid charge-grid">
-          <label>
-            Nome
-            <input id="edit-name" type="text" required />
-          </label>
-          <label id="edit-description-wrap">
-            Descrição
-            <input id="edit-description" type="text" />
-          </label>
-          <label>
-            Valor
-            <input id="edit-value" type="number" min="0" step="0.01" required />
-          </label>
-          <label>
-            Frequência
-            <select id="edit-frequency">
-              <option value="monthly">Mensal</option>
-              <option value="annual">Anual</option>
-              <option value="once">Pagamento Único</option>
-            </select>
-          </label>
-          <label id="edit-month-wrap" class="is-hidden">
-            Mês
-            <select id="edit-month"></select>
-          </label>
-          <label>
-            Dia
-            <input id="edit-day" type="number" min="1" max="31" required />
-          </label>
-        </div>
-
-        <p class="settings-note">A edição vale a partir de <strong id="edit-effective-month">Abril 2026</strong> e não altera os meses anteriores.</p>
-
-        <div class="dialog-actions">
-          <button class="small-action" type="button" id="edit-cancel">Cancelar</button>
-          <button class="primary-button" type="submit">Salvar edição</button>
-        </div>
+        <p id="account-message" role="status"></p>
       </form>
-    </dialog>
-
-    <dialog class="edit-dialog" id="pending-detail-dialog">
-      <div class="edit-dialog-inner">
-        <div class="section-heading compact">
-          <div>
-            <p class="eyebrow">pendências</p>
-            <h3 id="pending-detail-title">Detalhes</h3>
-            <p class="annual-copy" id="pending-detail-copy"></p>
-          </div>
+    </section>
+    <div id="app-shell" hidden>
+      <aside id="sidebar">
+        <div class="brand"><b>SF</b> Finanças</div>
+        <nav aria-label="Navegação principal" id="navigation"></nav>
+        <div id="account-controls" hidden>
+          <span id="account-name"></span>
+          <button id="account-sign-out" type="button" aria-label="Sair" title="Sair">Sair</button>
         </div>
-
-        <div class="dialog-actions pending-actions" id="pending-detail-actions"></div>
-        <div class="item-list padded" id="pending-detail-list"></div>
-
-        <div class="dialog-actions">
-          <button class="small-action" type="button" id="pending-detail-close">Fechar</button>
+      </aside>
+      <main>
+        <header>
+          <button id="menu" class="icon" aria-expanded="false" aria-controls="sidebar" aria-label="Menu"></button>
+          <h1 id="title"></h1>
+          <div id="period"></div>
+          <button id="add" class="primary" data-action="new"></button>
+        </header>
+        <div id="sync-status" role="alert" hidden>
+          <span id="sync-message"></span>
+          <button id="sync-reload" hidden>Carregar dados do servidor</button>
         </div>
-      </div>
-    </dialog>
-
+        <div id="content"></div>
+      </main>
+      <button id="shade" aria-label="Fechar menu" hidden></button>
+      <dialog id="editor" aria-labelledby="editor-title"></dialog>
+      <input type="file" id="backup" accept=".json,application/json" hidden />
+    </div>
     <script type="module" src="app.js"></script>
   </body>
 </html>

@@ -1,4 +1,10 @@
 node_modules/
 dist/
 .DS_Store
-save/data.json
+/save/
+/dados/
+sf-backup-*.json
+.env
+.env.*
+.credencias/
+/.tmp/

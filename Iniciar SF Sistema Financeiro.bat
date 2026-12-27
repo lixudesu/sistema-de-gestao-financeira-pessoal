@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 title SF Sistema de Organizacao Financeira
 
-if not exist "node_modules" (
+if not exist "node_modules\lucide" (
   echo Instalando dependencias...
   call npm.cmd install
   if errorlevel 1 (
