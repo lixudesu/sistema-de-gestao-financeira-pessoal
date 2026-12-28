@@ -1,6 +1,6 @@
 import "@fontsource-variable/manrope/index.css";
 import { app } from "./context.js";
-import { clearPendingChanges, hasPendingChanges, hydrateState } from "./logic.js";
+import { clearPendingChanges, hasPendingChanges, hydrateState, refreshRemote } from "./logic.js";
 import { render } from "./ui.js";
 import { bindEvents } from "./events.js";
 
@@ -96,7 +96,24 @@ async function init() {
   }
 
   bindEvents();
+  app.account = account;
   if (account) bindAccount(account, shell);
+  if (account) {
+    if (location.hash.startsWith("#mcp=")) app.activeView = "settings";
+    let refreshing = false;
+    const sync = async () => {
+      if (refreshing || document.hidden || document.querySelector("dialog[open]")) return;
+      refreshing = true;
+      try {
+        if (await refreshRemote()) render();
+        else if (app.activeView === "settings") document.getElementById("mcp-panel")?.dispatchEvent(new Event("sync"));
+      } catch {
+        // Retry when the tab becomes active or on the next poll.
+      } finally { refreshing = false; }
+    };
+    window.addEventListener("focus", sync);
+    window.setInterval(sync, 25000);
+  }
   shell.hidden = false;
   render();
 }

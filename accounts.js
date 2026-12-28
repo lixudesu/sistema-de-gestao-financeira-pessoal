@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -21,7 +21,12 @@ export function createAccounts(dataDir, secureCookies) {
   const sessions = new Map();
   const attempts = new Map();
   let attemptsResetAt = 0;
-  let registrationQueue = Promise.resolve();
+  const files = new Map();
+  const identities = new Map();
+  function remember(record) {
+    identities.set(record.id, { id: record.id, name: record.name, version: record.version || "initial" });
+  }
+  let accountQueue = Promise.resolve();
 
   function sessionCookie(token, maxAge) {
     const secure = secureCookies ? "; Secure" : "";
@@ -65,64 +70,123 @@ export function createAccounts(dataDir, secureCookies) {
     }
   }
 
-  function register(file, account) {
-    const write = registrationQueue.then(async () => {
-      if (await readAccount(file)) return false;
-      const temporaryFile = `${file}.tmp`;
-      await fs.writeFile(temporaryFile, JSON.stringify(account), { encoding: "utf8", mode: 0o600 });
-      await fs.rename(temporaryFile, file);
-      return true;
-    });
-    registrationQueue = write.catch(() => {});
-    return write;
+  function loginKey(name) {
+    return name.toLocaleLowerCase("pt-BR");
   }
 
-  async function authenticate(request, payload) {
-    if (!allowAttempt(request.socket.remoteAddress)) return { error: "too_many_attempts", status: 429 };
-
-    const name = typeof payload?.name === "string" ? payload.name.trim().normalize("NFKC") : "";
-    const password = payload?.password;
-    const mode = payload?.mode;
-    if (mode !== "login" && mode !== "register") return { error: "invalid_credentials", status: 400 };
-    if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,39}$/u.test(name)
-        || typeof password !== "string" || password.length < 8 || password.length > 128) {
-      return { error: "invalid_credentials", status: 400 };
+  // The filename stays stable across renames, including files created by older versions.
+  async function initialize() {
+    await fs.mkdir(accountsDir, { recursive: true, mode: 0o700 });
+    for (const file of await fs.readdir(accountsDir)) {
+      if (!file.endsWith(".json")) continue;
+      const location = path.join(accountsDir, file);
+      const record = await readAccount(location);
+      if (!record?.name) continue;
+      const key = loginKey(record.name);
+      if (files.has(key)) throw new Error("Há nomes de login duplicados em accounts/.");
+      files.set(key, location);
+      remember(record);
     }
+  }
 
-    const key = createHash("sha256").update(name.toLocaleLowerCase("pt-BR")).digest("hex");
-    const file = path.join(accountsDir, `${key}.json`);
-    let record = await readAccount(file);
+  async function storeRecord(file, record) {
+    const temporaryFile = `${file}.tmp`;
+    await fs.writeFile(temporaryFile, JSON.stringify(record), { encoding: "utf8", mode: 0o600 });
+    await fs.rename(temporaryFile, file);
+  }
 
-    if (mode === "register") {
-      if (record) return { error: "name_in_use", status: 409 };
-      const salt = randomBytes(16).toString("hex");
-      const hash = await deriveKey(password, Buffer.from(salt, "hex"), 32, passwordOptions);
-      record = { id: randomUUID(), name, salt, hash: hash.toString("hex") };
-      if (!(await register(file, record))) return { error: "name_in_use", status: 409 };
-    } else {
-      const salt = record ? Buffer.from(record.salt, "hex") : Buffer.alloc(16);
-      const hash = await deriveKey(password, salt, 32, passwordOptions);
-      if (!record || !timingSafeEqual(hash, Buffer.from(record.hash, "hex"))) {
-        return { error: "incorrect_credentials", status: 401 };
-      }
-    }
+  function validPassword(password) {
+    return typeof password === "string" && password.length >= 8 && password.length <= 128;
+  }
 
+  async function credentials(password) {
+    const salt = randomBytes(16);
+    const hash = await deriveKey(password, salt, 32, passwordOptions);
+    return { salt: salt.toString("hex"), hash: hash.toString("hex") };
+  }
+
+  async function matchesPassword(record, password) {
+    const salt = record ? Buffer.from(record.salt, "hex") : Buffer.alloc(16);
+    const hash = await deriveKey(password, salt, 32, passwordOptions);
+    return record && timingSafeEqual(hash, Buffer.from(record.hash, "hex"));
+  }
+
+  function createSession(request, record) {
     const now = Date.now();
     for (const [token, session] of sessions) {
       if (session.expiresAt <= now) sessions.delete(token);
     }
     sessions.delete(getCookieToken(request));
-
     const account = { id: record.id, name: record.name };
     const token = randomBytes(32).toString("base64url");
     sessions.set(token, { account, expiresAt: now + sessionLifetime * 1000 });
     return { account, cookie: sessionCookie(token, sessionLifetime) };
   }
 
-  return {
-    initialize: () => fs.mkdir(accountsDir, { recursive: true, mode: 0o700 }),
-    identify,
-    authenticate,
-    closeSession,
-  };
+  async function changeProfile(request, payload, name) {
+    const account = identify(request);
+    if (!account || account.id !== request.headers["x-sf-account"]) {
+      return { error: "sign_in_required", status: 401 };
+    }
+    const currentKey = loginKey(account.name);
+    const file = files.get(currentKey);
+    const record = file && await readAccount(file);
+    if (record?.id !== account.id || !(await matchesPassword(record, payload.password))) {
+      return { error: "incorrect_credentials", status: 403 };
+    }
+    const nextKey = loginKey(name);
+    if (nextKey !== currentKey && files.has(nextKey)) return { error: "name_in_use", status: 409 };
+    const changes = payload.newPassword === undefined ? {} : await credentials(payload.newPassword);
+    const updated = { ...record, name, ...changes };
+    if (payload.newPassword !== undefined) updated.version = randomUUID();
+    await storeRecord(file, updated);
+    remember(updated);
+    files.delete(currentKey);
+    files.set(nextKey, file);
+    for (const [token, session] of sessions) {
+      if (session.account.id === account.id) sessions.delete(token);
+    }
+    return createSession(request, updated);
+  }
+
+  async function processAccount(request, payload) {
+    const name = typeof payload?.name === "string" ? payload.name.trim().normalize("NFKC") : "";
+    if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._-]{0,39}$/u.test(name) || !validPassword(payload.password)) {
+      return { error: "invalid_credentials", status: 400 };
+    }
+    if (request.method === "PATCH") {
+      if (payload.newPassword !== undefined && !validPassword(payload.newPassword)) {
+        return { error: "invalid_credentials", status: 400 };
+      }
+      return changeProfile(request, payload, name);
+    }
+
+    const key = loginKey(name);
+    const file = files.get(key);
+    if (payload.mode === "register") {
+      if (file) return { error: "name_in_use", status: 409 };
+      const record = { id: randomUUID(), name, ...await credentials(payload.password) };
+      const location = path.join(accountsDir, `${record.id}.json`);
+      await storeRecord(location, record);
+      files.set(key, location);
+      remember(record);
+      return createSession(request, record);
+    }
+    if (payload.mode !== "login") return { error: "invalid_credentials", status: 400 };
+    const record = file && await readAccount(file);
+    if (!(await matchesPassword(record, payload.password))) {
+      return { error: "incorrect_credentials", status: 401 };
+    }
+    return createSession(request, record);
+  }
+
+  async function authenticate(request, payload) {
+    if (!allowAttempt(request.socket.remoteAddress)) return { error: "too_many_attempts", status: 429 };
+    // Serialize updates and sign-ins to avoid accepting stale credentials during a change.
+    const result = accountQueue.then(() => processAccount(request, payload));
+    accountQueue = result.catch(() => {});
+    return result;
+  }
+
+  return { initialize, identify, authenticate, closeSession, identity: id => identities.get(id) };
 }

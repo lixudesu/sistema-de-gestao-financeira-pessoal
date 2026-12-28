@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "test": "node --test tests/*.test.js",
     "dev": "vite --host 127.0.0.1 --port 5173",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
@@ -15,6 +16,9 @@
   },
   "dependencies": {
     "@fontsource-variable/manrope": "5.3.2",
-    "lucide": "0.468.0"
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "express": "5.3.0",
+    "lucide": "0.468.0",
+    "zod": "4.6.7"
   }
 }

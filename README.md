@@ -20,6 +20,12 @@ Abra [o SF no navegador](http://127.0.0.1:4173). No Windows também é possível
 
 O servidor guarda as sessões em memória. Entre novamente após uma reinicialização. O cadastro é aberto a quem tiver acesso ao servidor, por isso mantenha o acesso restrito à família.
 
+## Conectar uma IA
+
+O [MCP do SF](mcp/README.md) usa o mesmo servidor da planilha. Entre em **Configurações → Integrações com IA · MCP** e ative apenas na conta desejada. Cada familiar precisa de seu próprio perfil privado no cliente e de sua própria autorização. O endereço pode ser o mesmo para todos.
+
+Comece com leitura. A IA pode consultar a agenda, lançar despesas e extras, registrar baixas e gerenciar os cadastros conforme as permissões. Revise pedidos em **Pendentes**. Uma baixa atualiza a planilha e não realiza pagamentos bancários.
+
 ## Como organizar o mês
 
 - **Visão geral** reúne vencimentos e recebimentos. Se uma conta de maio vencer e ficar em aberto, junho mostrará as duas cobranças com datas diferentes. Pagar uma delas mantém a outra como estava. Use os filtros ou selecione um dia no calendário.
@@ -36,7 +42,8 @@ O servidor cria `dados/` na primeira inicialização. A pasta pode estar vazia a
 | Local | Conteúdo |
 | --- | --- |
 | `dados/accounts/` | Registros de contas com hashes das senhas |
-| `dados/users/<id>/data.json` | Lançamentos e configurações de uma pessoa |
+| `dados/users/<id>/data.json` | Planilha, preferências, pedidos e recibos privados da pessoa |
+| `dados/mcp-access.json` | Clientes OAuth, autorizações, permissões e hashes de tokens |
 | `dados/.env` | Opções locais do servidor, se necessário |
 
 O Git ignora `dados/`, a pasta antiga `save/`, arquivos `.env` e os backups `sf-backup-*.json`. O build do Docker inclui somente arquivos da aplicação. Guarde outros arquivos pessoais dentro de `dados/`. Quem tem acesso aos arquivos do servidor pode ler os dados financeiros.
@@ -58,17 +65,13 @@ docker compose config --quiet
 docker compose up -d --build
 ```
 
-O acesso padrão é local em `127.0.0.1:4173`. Para usar o celular e o PC na rede doméstica, substitua o IP de exemplo pelo IP local do servidor.
-
-```sh
-SF_BIND_ADDRESS=192.168.1.50 docker compose up -d --build
-```
-
-Nesse exemplo, abra `http://192.168.1.50:4173` nos aparelhos da mesma rede. `SF_PUBLIC_PORT` altera a porta publicada. É possível guardar essas opções em `dados/.env` e usar `docker compose --env-file dados/.env up -d --build`. Use `SF_SECURE_COOKIES=1` quando o acesso passar por HTTPS.
+O acesso padrão é local em `127.0.0.1:4173`. Para celular, PC e agentes na rede doméstica, siga o [guia de HTTPS na rede](mcp/README.md#rede-doméstica-e-docker). `SF_PUBLIC_PORT` altera a porta publicada e `SF_BIND_ADDRESS` escolhe a interface. Guarde opções privadas em `dados/.env` e use `docker compose --env-file dados/.env up -d --build`.
 
 O Compose grava contas e planilhas em `/data` no volume `sf-financeiro_dados`. Esse volume é separado da pasta local usada por `npm start`. Ele permanece após `docker compose down`. **A opção `-v` apaga o volume e os dados.**
 
 ## Desenvolvimento
+
+`npm test` usa duas suítes com dados fictícios em memória ou em uma pasta temporária no projeto. Os testes HTTP iniciam servidores isolados em loopback e validam o isolamento das contas, o fluxo OAuth e o adaptador local.
 
 `npm run dev` e `npm run preview` usam o armazenamento local do navegador por endereço. Para testar contas e sincronização, use `npm run build` seguido de `npm start`.
 

@@ -1,0 +1,18 @@
+#mcp-panel, .mcp-form { overflow-wrap: anywhere; }
+#mcp-panel { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+#mcp-panel .panel-title { margin: 0; flex-wrap: wrap; }
+#mcp-panel p, .mcp-form p { color: var(--muted); font-size: .91rem; }
+#mcp-panel h3 { margin: 0; font-size: 1rem; }
+#mcp-panel [role=status] { color: var(--primary); font-weight: 700; }
+#mcp-panel [role=status]:empty { display: none; }
+.mcp-line, .mcp-form label:has([type=checkbox]) { display: flex; gap: 10px; align-items: center; }
+.mcp-line { flex-wrap: wrap; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 12px; }
+.mcp-line > div:first-child { flex: 1 1 280px; }
+.mcp-line code, .mcp-form code { white-space: normal; color: var(--primary); }
+.mcp-review { display: grid; gap: 8px; border-radius: 16px; background: var(--card); padding: 14px; }
+.mcp-review h3, .mcp-review dt { text-transform: capitalize; }
+.mcp-review dl { margin: 0; display: flex; gap: 8px 24px; flex-wrap: wrap; font-size: .93rem; }
+.mcp-review dt { color: var(--muted); font-size: .83rem; }
+.mcp-review dd { margin: 0; font-weight: 700; }
+.mcp-form input[type=checkbox] { flex: none; }
+dialog:has(.mcp-form) { width: min(94%, 490px); }

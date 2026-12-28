@@ -2,7 +2,7 @@ import {
   LayoutDashboard, CalendarDays, CalendarClock, Repeat2, Landmark, ShoppingBag, CreditCard,
   ArrowDownLeft, ArrowUpRight, Wallet, Clock3, ChartColumn, Settings2, ChevronLeft, ChevronRight,
   Plus, X, Check, Menu, LogOut, ReceiptText, Pencil, Trash2, SlidersHorizontal, Undo2, Coins,
-  ChevronDown, Download, Upload,
+  ChevronDown, Download, Upload, UserRound, KeyRound, Database,
 } from "lucide";
 import { escapeHtml as esc } from "./logic.js";
 import { monthShort } from "./context.js";
@@ -13,7 +13,7 @@ const icons = {
   wallet: Wallet, pending: Clock3, result: ChartColumn, settings: Settings2, previous: ChevronLeft,
   next: ChevronRight, add: Plus, close: X, check: Check, menu: Menu, exit: LogOut, bill: ReceiptText,
   edit: Pencil, delete: Trash2, configure: SlidersHorizontal, undo: Undo2, extra: Coins, down: ChevronDown,
-  export: Download, import: Upload,
+  export: Download, import: Upload, user: UserRound, password: KeyRound, data: Database,
 };
 
 export const labels = {

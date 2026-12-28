@@ -1,10 +1,9 @@
-import { app, monthNames, weekdayShort, today } from "./context.js";
+import { app, lists, monthNames, weekdayShort, today } from "./context.js";
 import {
-  money, clampDay, escapeHtml as esc, getCardOutstandingTotal, getCreditHistoricalPaidCount,
-  getCreditPaidTotal, getCreditRemainingTotal, getRecurringSnapshot, getTemplateSnapshot,
+  money, clampDay, escapeHtml as esc, getCardOutstandingTotal, getCreditRemainingTotal, getRecurringSnapshot, getTemplateSnapshot,
 } from "./logic.js";
 import { icon, labels, option, action, dateLabel, empty } from "./components.js";
-import { selectedIndex, ledger, totals, sum } from "./ledger.js";
+import { selectedIndex, ledger, totals, sum, creditSchedule, monthlyMovements } from "./ledger.js";
 
 const navigation = [
   ["dashboard", "charge", "extra", "bill"],
@@ -34,12 +33,25 @@ function renderHeader() {
       ${monthNames[app.selectedMonth]} ${app.selectedYear}${icon("down", 14)}
     </button>
     ${action("next", "Próximo mês", "next", "", "icon")}`;
-  const add = document.querySelector("#add");
-  add.innerHTML = icon("add") + ({
-    dashboard: "Novo lançamento", charge: "Novo recebimento", bill: "Novo gasto", extra: "Adicionar extra",
-    subscription: "Nova assinatura", template: "Nova conta fixa", purchase: "Nova compra",
-    credit: "Novo empréstimo", card: "Novo cartão", settings: "Nova origem",
-  }[app.activeView] || "Novo lançamento");
+}
+
+const newLabels = {
+  charge: "Novo recebimento", bill: "Novo gasto", extra: "Adicionar extra",
+  subscription: "Nova assinatura", template: "Nova conta fixa", purchase: "Nova compra",
+  credit: "Novo empréstimo", card: "Novo cartão",
+};
+
+function addButton(kind) {
+  return action("new", newLabels[kind], "add", kind, "primary");
+}
+
+function shortcuts() {
+  return `<div class="shortcuts" role="group" aria-label="Adicionar">
+    ${action("new", "Gasto avulso", "bill", "bill", "primary")}
+    ${action("new", "Dinheiro extra", "extra", "extra")}
+    ${action("new", "A receber", "charge", "charge")}
+    ${action("more", "Mais", "add")}
+  </div>`;
 }
 
 function metric(label, value, symbol, hint) {
@@ -64,50 +76,75 @@ function calendar(entries) {
   const month = app.selectedMonth;
   const count = new Date(year, month + 1, 0).getDate();
   const offset = new Date(year, month, 1).getDay();
+  const byDay = Array.from({ length: count + 1 }, () => []);
+  for (const row of entries) {
+    if (row.index === selectedIndex()) byDay[row.day].push(row);
+  }
   const days = Array.from({ length: count }, (_, i) => {
     const day = i + 1;
-    const items = entries.filter(row => row.day === day && row.index === selectedIndex());
+    const items = byDay[day];
     const current = day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
     const markers = new Set(items.map(row => row.paid ? "paid" : row.overdue ? "late" : "due"));
     return `<button data-action="day" data-key="${day}" class="${current ? "today" : ""}"
       aria-pressed="${app.day === day}" aria-label="Dia ${day}, ${items.length} lançamentos">
       ${day}<span>${[...markers].map(type => `<i class="${type}"></i>`).join("")}</span></button>`;
   });
-  return `<section class="panel calendar"><div class="panel-title"><h2>Vencimentos</h2>
-      ${app.day ? action("day", "Limpar", null, "", "text") : `<small>${monthNames[month]}</small>`}</div>
+  return `<section class="panel calendar">
+    <div class="panel-title">
+      <button data-action="period" aria-label="Escolher mês do calendário" class="calendar-month">${icon("calendar", 20)}${monthNames[month]} ${year}</button>
+      <div class="tools">${app.day ? action("day", "Limpar", null, "", "text") : ""}
+        ${action("previous", "Voltar um mês", "previous", "", "icon")}
+        ${action("next", "Avançar um mês", "next", "", "icon")}</div></div>
     <div class="days">${weekdayShort.map(day => `<small>${day}</small>`).join("")}
       ${"<span></span>".repeat(offset)}${days.join("")}</div>
     <div class="legend"><span><i class="late"></i>Atrasado</span><span><i class="due"></i>Pendente</span>
       <span><i class="paid"></i>Concluído</span></div></section>`;
 }
 
+function entryRow(row, compact = false) {
+  const { kind, item, key } = row;
+  const contract = kind === "purchase" || kind === "credit";
+  const creditIndex = contract ? app.state.credits.indexOf(item) : null;
+  const state = row.paid ? (row.incoming ? "Recebido" : "Pago") : row.overdue ? "Atrasado" : "Pendente";
+  const part = row.part == null ? "" : ` · ${row.part + 1}/${item.installments}`;
+  const fee = row.lateFee && row.paid ? ` · +${money(row.lateFee)}` : "";
+  const description = [row.category, row.description].filter(Boolean).map(value => " · " + esc(value)).join("");
+  const frequency = { annual: "Anual", monthly: "Mensal", once: "Uma vez" }[row.frequency];
+  const category = app.activeView === kind ? frequency : labels[kind];
+  const paidAt = row.paidAt;
+  const paymentDate = row.paid && paidAt?.year != null && (paidAt.year !== row.year || paidAt.month !== row.month)
+    ? ` · ${state} em ${monthNames[paidAt.month]} de ${Number(paidAt.year)}` : "";
+  const subtitle = dateLabel(row) + (category ? " · " + category : "") + description + fee + paymentDate;
+  const pay = row.paid ? "Desfazer" : row.incoming ? "Receber" : "Pagar";
+  const headline = compact ? ` · ${item.paid.length} de ${item.installments} pagas` : part;
+  const prefix = compact ? `Parcela ${row.part + 1} · ` : "";
+  const title = `<strong>${esc(row.name)}${headline}</strong><small>${prefix}${subtitle}</small>`;
+  return `<div class="row">
+    <span class="symbol ${kind}">${icon(kind)}</span>
+    ${contract ? `<button class="identity inspect" data-action="details" data-key="${creditIndex}">
+      <span>${title}</span>${icon("next", 15)}</button>` : `<div class="identity">${title}</div>`}
+    <span class="status ${row.paid ? "done" : row.overdue ? "late" : ""}">${state}</span>
+    <strong class="amount">${row.manual ? "A definir" : money(row.value)}</strong>
+    <div class="tools">
+      ${kind === "extra" ? "" : action("pay", pay, row.paid ? "undo" : null, key, "pay")}
+      ${action("row-edit", "Editar " + row.name, "edit", key, "icon")}
+    </div>
+  </div>`;
+}
+
 function list(entries, fallback = "Nenhum lançamento neste período.") {
   if (!entries.length) return empty(fallback);
-  return `<div class="list">${entries.map(row => {
-    const key = row.key;
-    const state = row.paid ? (row.incoming ? "Recebido" : "Pago") : row.overdue ? "Atrasado" : "Pendente";
-    const part = row.part == null ? "" : ` · ${row.part + 1}/${row.item.installments}`;
-    const fee = row.lateFee && row.paid ? ` · +${money(row.lateFee)}` : "";
-    const description = row.description ? " · " + esc(row.description) : "";
-    const edit = ["bill", "extra"].includes(row.kind);
-    const pay = row.paid ? "Desfazer" : row.incoming ? "Receber" : "Pagar";
-    return `<div class="row">
-      <span class="symbol ${row.kind}">${icon(row.kind)}</span>
-      <div class="identity"><strong>${esc(row.name)}${part}</strong>
-        <small>${dateLabel(row)} · ${labels[row.kind]}${description}${fee}</small></div>
-      <span class="status ${row.paid ? "done" : row.overdue ? "late" : ""}">${state}</span>
-      <strong class="amount">${row.manual ? "A definir" : money(row.value)}</strong>
-      <div class="tools">
-        ${row.kind === "extra" ? "" : action("pay", pay, row.paid ? "undo" : null, key, "pay")}
-        ${edit || row.kind === "template" ? action("row-edit", "Editar " + row.name, "edit", key, "icon") : ""}
-      </div>
-    </div>`;
-  }).join("")}</div>`;
+  return `<div class="list">${entries.map(row => entryRow(row)).join("")}</div>`;
 }
 
 function filters(entries) {
   const kinds = [...new Set(entries.map(row => row.kind))];
+  const categories = app.activeView === "charge"
+    ? [...new Set(entries.map(row => row.category).filter(Boolean))] : [];
   return `<div class="filters">
+    ${categories.length ? `<select id="category-filter" aria-label="Filtrar categoria a receber">
+      ${option("", "Todas as categorias", app.category)}
+      ${categories.map(name => option(name, name, app.category)).join("")}</select>` : ""}
     <select id="status-filter" aria-label="Filtrar situação">
     ${[["all","Todos"],["pending","Pendentes"],["late","Em atraso"],["paid","Concluídos"]]
       .map(([id, name]) => option(id, name, app.filter)).join("")}</select>
@@ -116,33 +153,39 @@ function filters(entries) {
   </div>`;
 }
 
+function matchesFilter(row) {
+  if (app.category && app.category !== row.category) return false;
+  if (app.kind && app.kind !== row.kind) return false;
+  if (app.filter === "late") return row.overdue;
+  if (app.filter === "pending") return !row.paid;
+  if (app.filter === "paid") return row.paid;
+  return true;
+}
+
 function transactions(title, entries) {
-  const filtered = entries.filter(row => {
-    if (app.kind && app.kind !== row.kind) return false;
-    if (app.filter === "late") return row.overdue;
-    if (app.filter === "pending") return !row.paid;
-    if (app.filter === "paid") return row.paid;
-    return true;
-  });
   return `<section class="panel"><div class="panel-title"><h2>${title}</h2>${filters(entries)}</div>
-    ${list(filtered, "Nenhum lançamento para este filtro.")}</section>`;
+    ${list(entries.filter(matchesFilter), "Nenhum lançamento para este filtro.")}</section>`;
 }
 
 function dashboard() {
   const expenses = rows.filter(row => !row.incoming);
   const income = rows.filter(row => row.incoming);
   const entries = app.day ? rows.filter(row => row.day === app.day && row.index === selectedIndex()) : expenses;
-  return `${summary(rows)}
-    <div class="columns">
+  const movements = monthlyMovements(rows);
+  return `${summary(movements)}${shortcuts()}
+    <div class="calendar-toggle">
+      ${action("calendar", app.calendarOpen ? "Fechar calendário" : "Ver calendário", "calendar", "", "text")}
+      ${app.day ? action("day", "Limpar dia", "close", "", "text") : ""}
+    </div>
+    <div class="columns dashboard ${app.calendarOpen ? "expanded" : ""}">
       <div class="stack">
         ${transactions(app.day ? `Dia ${app.day} de ${monthNames[app.selectedMonth].toLowerCase()}` : "Contas a pagar", entries)}
-        <section class="panel"><div class="panel-title"><h2>Entradas e recebimentos</h2>
-          ${action("new", "Adicionar extra", "add", "extra", "text")}</div>
-          ${list(income, "Sem entradas previstas ou recebidas neste mês.")}</section>
+        ${app.day ? "" : `<section class="panel"><div class="panel-title"><h2>Entradas e recebimentos</h2></div>
+          ${list(income, "Sem entradas previstas ou recebidas neste mês.")}</section>`}
       </div>
       <div class="stack">
         ${calendar(rows)}
-        ${breakdown(expenses)}
+        ${breakdown(movements.filter(row => !row.incoming))}
       </div>
     </div>`;
 }
@@ -158,42 +201,59 @@ function breakdown(expenses) {
       <progress value="${group.value}" max="${total || 1}"></progress></div>`).join("") || empty("Sem despesas neste período.")}</section>`;
 }
 
-function recurring(kind) {
-  const catalog = app.state[kind + "s"];
-  const snapshot = kind === "template" ? getTemplateSnapshot : getRecurringSnapshot;
-  const entries = rows.filter(row => row.kind === kind);
-  return `<div class="stack">
-    ${transactions(kind === "charge" ? "Recebimentos" : "Vencimentos", entries)}
-    <section class="panel"><div class="panel-title"><h2>Cadastros</h2></div>
-    ${catalog.map((item, index) => {
-      const data = snapshot(item, app.selectedYear, app.selectedMonth);
-      const frequency = data.frequency === "annual" ? `Anual em ${monthNames[data.dueMonth]}` :
-        data.frequency === "once" ? "Uma vez" : "Mensal";
-      return `<div class="record"><div class="identity"><strong>${esc(data.name)}</strong>
-        <small>${frequency} · Dia ${clampDay(data.dueDay)}${data.description ? " · " + esc(data.description) : ""}</small></div>
-        <strong>${data.value == null ? "Valor variável" : money(data.value)}</strong>
-        ${action("edit", "Editar", "edit", index)}${action("remove", "Excluir", "delete", index, "icon")}</div>`;
-    }).join("") || empty("Nenhum cadastro ainda.")}</section></div>`;
+function otherEntry(kind, item, index) {
+  const contract = kind === "purchase" || kind === "credit";
+  let name, hint, amount, status;
+  if (contract) {
+    const next = creditSchedule(item).filter(row => !row.paid).sort((a, b) => a.index - b.index)[0];
+    name = item.name;
+    hint = `${item.paid.length} de ${item.installments} pagas`;
+    if (next) hint += " · Próxima em " + dateLabel(next);
+    status = next ? "Fora do mês" : "Quitado";
+    amount = money(getCreditRemainingTotal(item));
+  } else {
+    const snapshot = kind === "template" ? getTemplateSnapshot : getRecurringSnapshot;
+    const data = snapshot(item, app.selectedYear, app.selectedMonth);
+    name = data.name;
+    hint = `Dia ${clampDay(data.dueDay)}`;
+    if (data.frequency === "annual") hint += " · Anual em " + monthNames[data.dueMonth];
+    else if (data.frequency === "once") hint += ` · ${monthNames[data.dueMonth]} ${data.year ?? item.startYear}`;
+    else hint += ` · A partir de ${monthNames[data.startMonth ?? item.startMonth]} ${data.startYear ?? item.startYear}`;
+    if (data.category) hint += " · " + data.category;
+    amount = data.value == null ? "A definir" : money(data.value);
+    status = item.endBefore <= selectedIndex() ? "Encerrado" : "Fora do mês";
+  }
+  return `<div class="row">
+    <span class="symbol ${kind}">${icon(kind)}</span>
+    <button class="identity inspect" data-action="${contract ? "details" : "edit"}" data-key="${index}">
+      <span><strong>${esc(name)}</strong><small>${esc(hint)}</small></span>${icon("next", 15)}</button>
+    <span class="status neutral">${status}</span><strong class="amount">${amount}</strong>
+    <div class="tools">${action(contract ? "configure" : "edit", "Editar " + name, "edit", index, "icon")}</div>
+  </div>`;
 }
 
-function contracts(kind) {
-  const records = app.state.credits.map((item, index) => {
-    if ((item.type === "purchase") !== (kind === "purchase")) return "";
-    const paid = item.paid?.length ?? 0;
-    const previous = getCreditHistoricalPaidCount(item);
-    const contract = kind === "purchase" ? item.totalValue : item.installments * item.value;
-    return `<article class="panel contract"><div class="panel-title"><h2>${esc(item.name)}</h2>
-      ${action("configure", "Configurar", "configure", index)}</div>
-      <p>Dia ${clampDay(item.dueDay)} · ${paid} de ${item.installments} pagas${previous ? ` (${previous} anteriores)` : ""}</p>
-      <progress max="${item.installments}" value="${paid}"></progress>
-      <div class="record"><div class="identity">Pago <strong>${money(getCreditPaidTotal(item))}</strong></div>
-      <div class="identity">Restante <strong>${money(getCreditRemainingTotal(item))}</strong></div>
-      ${action("details", "Parcelas", "calendar", index)}</div>
-      <small>Total contratado ${money(contract)}${kind === "credit" ? ` · Valor inicial ${money(item.totalValue ?? contract)}` : ""}</small>
-    </article>`;
-  }).join("");
-  return `<div class="stack"><div class="cards">${records || empty("Nenhum contrato cadastrado.")}</div>
-    ${transactions("Parcelas a acompanhar", rows.filter(row => row.kind === kind))}</div>`;
+function entriesPanel(kind) {
+  const entries = rows.filter(row => row.kind === kind);
+  const contract = kind === "purchase" || kind === "credit";
+  const shown = new Set();
+  const lines = [];
+  for (const row of entries) {
+    if (!matchesFilter(row) || (contract && shown.has(row.item))) continue;
+    shown.add(row.item);
+    lines.push(entryRow(row, contract));
+  }
+  const catalog = contract ? app.state.credits : app.state[kind + "s"];
+  if (catalog && app.filter === "all" && !app.category) {
+    catalog.forEach((item, index) => {
+      if (contract && (item.type === "purchase") !== (kind === "purchase")) return;
+      if (!shown.has(item)) lines.push(otherEntry(kind, item, index));
+    });
+  }
+  const total = ["bill", "extra"].includes(kind) ? `<strong>${money(sum(entries.filter(matchesFilter)))}</strong>` : "";
+  return `<section class="panel entries">
+    <div class="panel-title toolbar">${addButton(kind)}${total}${kind === "extra" ? "" : filters(entries)}</div>
+    <div class="list">${lines.join("") || empty(app.filter === "all" ? "Nenhum lançamento neste período." : "Nenhum lançamento para este filtro.")}</div>
+  </section>`;
 }
 
 function cards() {
@@ -203,11 +263,12 @@ function cards() {
     const invoice = rows.filter(row => row.kind === "card" && row.item.cardId === card.id);
     const used = getCardOutstandingTotal(card.id);
     const limit = Number(card.limit);
+    const included = new Set(invoice.map(row => row.item));
     const expenses = app.state.cardExpenses.map((expense, i) => {
-      if (expense.cardId !== card.id) return "";
+      if (expense.cardId !== card.id || included.has(expense)) return "";
       return `<div class="record"><div class="identity">${esc(expense.name)}
         <small>${expense.paid?.length || 0}/${expense.installments} pagas</small></div>
-        ${money(expense.totalValue)}${action("remove-card-expense","Excluir compra","delete",i,"icon")}</div>`;
+        ${money(expense.totalValue)}${action("edit-card-expense", "Editar " + expense.name, "edit", i, "icon")}</div>`;
     }).join("");
     return `<article class="panel"><div class="panel-title"><h2>${icon("card")} ${esc(card.name)}</h2>
       <div class="tools">${action("edit", "Configurar cartão", "configure", index, "icon")}
@@ -216,7 +277,7 @@ function cards() {
       <span>Disponível <strong>${money(limit - used)}</strong> de ${money(limit)}</span></div>
       <progress max="${limit || 1}" value="${used}"></progress>
       ${list(invoice, "Nenhuma parcela nesta fatura.")}
-      <details><summary>Compras deste cartão</summary>${expenses || empty("Sem compras.")}</details></article>`;
+      ${expenses ? `<details><summary>Compras fora desta fatura</summary>${expenses}</details>` : ""}</article>`;
   }).join("")}</div>`;
 }
 
@@ -247,16 +308,43 @@ function result() {
   </div>`;
 }
 
+function settingsList(key) {
+  const meta = lists[key];
+  const names = app.state.settings[key];
+  const expanded = app.expandedLists.has(key);
+  const visible = expanded ? names : names.slice(0, 3);
+  const count = names.length === 1 ? meta.label.toLowerCase() : meta.plural;
+  return `<section class="panel settings-list">
+    <div class="panel-title">
+      <h2><span class="symbol ${meta.icon}">${icon(meta.icon, 20)}</span>${meta.title}</h2>
+      ${action("add-choice", meta.add, "add", key, "primary")}
+    </div>
+    <div class="choice-count"><span>${names.length} ${count}</span>
+      ${names.length > 3 ? `<button class="text" data-action="expand-list" data-key="${key}" aria-expanded="${expanded}">
+        ${expanded ? "Ver menos" : `Ver mais (${names.length - 3})`}${icon("down", 15)}</button>` : ""}
+    </div>
+    <div class="tags">${visible.map((name, index) =>
+      `<span class="tag"><span>${esc(name)}</span>${action("remove-choice", "Remover " + name, "close", key + ":" + index, "icon")}</span>`
+    ).join("")}</div>
+  </section>`;
+}
+
 function settings() {
-  return `<div class="stack">
-    <section class="panel"><div class="panel-title"><h2>Origens de dinheiro extra</h2>
+  const account = app.account;
+  return `<div class="stack preferences">
+    ${account ? `<section class="panel profile">
+      <div class="profile-id">
+        <span class="avatar">${esc(account.name.slice(0, 1).toLocaleUpperCase("pt-BR"))}</span>
+        <div><small>Minha conta</small><h2>${esc(account.name)}</h2></div>
       </div>
-      ${app.state.settings.extraTypes.map((name, index) =>
-        `<div class="record"><span class="identity">${esc(name)}</span>
-        ${action("remove-origin", "Remover origem", "delete", index, "icon")}</div>`
-      ).join("") || empty("Cadastre uma origem, como Freelance, para selecioná-la ao lançar dinheiro extra.")}
-    </section>
-    <section class="panel"><div class="panel-title"><h2>Dados da planilha</h2></div>
+      <div class="buttons">${action("profile", "Alterar nome", "user", "name")}
+        ${action("profile", "Alterar senha", "password", "password")}</div>
+      <p id="profile-feedback" role="status"></p>
+    </section>` : ""}
+    <div class="choice-columns">${settingsList("extraTypes")}${settingsList("chargeTypes")}</div>
+    ${account ? `<section class="panel" id="mcp-panel"><h2>Integrações com IA</h2></section>` : ""}
+    <section class="panel data-controls">
+      <h2>${icon("data")}Dados da planilha</h2>
       <div class="buttons">${action("export", "Exportar backup", "export")}
         ${action("import", "Importar backup", "import")}
         ${action("reset", "Apagar lançamentos e preferências", "delete", "", "danger")}</div>
@@ -275,17 +363,12 @@ export function render() {
     case "dashboard": html = dashboard(); break;
     case "result": html = result(); break;
     case "settings": html = settings(); break;
-    case "credit":
-    case "purchase": html = contracts(view); break;
-    case "card": html = cards(); break;
-    case "bill":
-    case "extra": {
-      const entries = rows.filter(row => row.kind === view);
-      html = `<section class="panel"><div class="panel-title"><h2>${entries.length} lançamentos</h2>
-        <strong>${money(sum(entries))}</strong></div>${list(entries)}</section>`;
-      break;
-    }
-    default: html = recurring(view);
+    case "card": html = `<div class="stack"><div class="buttons">${addButton("card")}</div>${cards()}</div>`; break;
+    default: html = entriesPanel(view);
   }
   document.querySelector("#content").innerHTML = html;
+  if (view === "settings" && app.account) {
+    const panel = document.getElementById("mcp-panel");
+    import("./mcp.js").then(({ mount }) => { if (panel.isConnected) mount(panel); });
+  }
 }

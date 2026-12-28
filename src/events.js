@@ -2,7 +2,8 @@ import { app } from "./context.js";
 import { saveState, createDefaultState, normalizeImportedState, exportBackup } from "./logic.js";
 import { period, selectedIndex } from "./ledger.js";
 import { rows, render } from "./ui.js";
-import { choosePeriod, chooseEntry, editEntry, removeEntry, editVariable, payment, details } from "./forms.js";
+import { choosePeriod, chooseEntry, editEntry, payment, details } from "./forms.js";
+import { addChoice, removeChoice, editProfile } from "./preferences.js";
 
 const editor = document.querySelector("#editor");
 const menu = document.querySelector("#menu");
@@ -15,6 +16,7 @@ function showMenu(visible) {
 }
 
 function refresh() {
+  app.category = "";
   app.filter = "all";
   app.kind = "";
   app.day = null;
@@ -29,12 +31,6 @@ function changePeriod(offset) {
   refresh();
 }
 
-function create(key) {
-  const kind = key || app.activeView;
-  if (kind === "dashboard" || kind === "result") chooseEntry();
-  else editEntry(kind === "settings" ? "origin" : kind);
-}
-
 const actions = {
   view(key) {
     app.activeView = key;
@@ -45,35 +41,45 @@ const actions = {
   previous: () => changePeriod(-1),
   next: () => changePeriod(1),
   period: choosePeriod,
+  calendar() {
+    app.calendarOpen = !app.calendarOpen;
+    render();
+  },
   day(key) {
     const day = Number(key);
     app.day = app.day === day || !day ? null : day;
     app.filter = "all";
     app.kind = "";
     render();
-    if (matchMedia("(max-width: 850px)").matches) document.querySelector(".columns").scrollIntoView();
+    if (app.day && matchMedia("(max-width: 850px)").matches) document.querySelector(".dashboard .panel").scrollIntoView();
   },
-  new: create,
+  new: key => editEntry(key),
+  more: chooseEntry,
   "new-card-expense": key => editEntry("cardExpense", null, Number(key)),
   close: () => editor.close(),
   pay: key => payment(rows[key]),
   "row-edit"(key) {
     const row = rows[key];
-    if (row.kind === "template") editVariable(row);
-    else editEntry(row.kind, row.item, 0, row);
+    const kind = row.kind === "card" ? "cardExpense" : row.kind;
+    editEntry(kind, row.item, 0, row);
   },
   edit(key) {
     const kind = app.activeView;
     const items = kind === "card" ? app.state.creditCards : app.state[kind + "s"];
     editEntry(kind, items[key]);
   },
-  configure: key => editEntry(app.activeView, app.state.credits[key]),
+  configure(key) {
+    const credit = app.state.credits[key];
+    editEntry(credit.type === "purchase" ? "purchase" : "credit", credit);
+  },
   details: key => details(app.state.credits[key]),
-  remove: key => removeEntry(app.activeView, app.state[app.activeView + "s"][key]),
-  "remove-card-expense": key => removeEntry("cardExpense", app.state.cardExpenses[key]),
-  "remove-origin"(key) {
-    app.state.settings.extraTypes.splice(Number(key), 1);
-    saveState();
+  "edit-card-expense": key => editEntry("cardExpense", app.state.cardExpenses[key]),
+  profile: editProfile,
+  "add-choice": addChoice,
+  "remove-choice": removeChoice,
+  "expand-list"(key) {
+    if (app.expandedLists.has(key)) app.expandedLists.delete(key);
+    else app.expandedLists.add(key);
     render();
   },
   report(key) {
@@ -105,6 +111,7 @@ export function bindEvents() {
   });
   document.querySelector("#content").onchange = event => {
     if (event.target.id === "status-filter") app.filter = event.target.value;
+    else if (event.target.id === "category-filter") app.category = event.target.value;
     else if (event.target.id === "kind-filter") app.kind = event.target.value;
     else return;
     render();

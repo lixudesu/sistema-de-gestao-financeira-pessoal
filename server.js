@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
-import { createHash } from "node:crypto";
+import { createStore } from "./mcp/store.js";
+import { createIntegration } from "./mcp/server.js";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,8 +15,8 @@ const saveDir = path.resolve(process.env.SF_DATA_DIR || path.join(__dirname, "da
 if (saveDir === distDir || saveDir.startsWith(distDir + path.sep)) {
   throw new Error("A pasta dos dados precisa ficar fora de dist/.");
 }
-const accounts = createAccounts(saveDir, process.env.SF_SECURE_COOKIES === "1");
-let stateWriteQueue = Promise.resolve();
+const accounts = createAccounts(saveDir, process.env.SF_SECURE_COOKIES === "1" || process.env.SF_MCP_ORIGIN?.startsWith("https:"));
+const store = createStore(saveDir);
 
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
@@ -85,7 +86,7 @@ async function handleSessionRequest(request, response) {
     return;
   }
 
-  if (request.method !== "POST") {
+  if (request.method !== "POST" && request.method !== "PATCH") {
     sendText(response, 405, "Method Not Allowed");
     return;
   }
@@ -125,49 +126,21 @@ function getStaticPath(urlPathname) {
   return resolvedPath;
 }
 
-function stateRevision(raw) {
-  return `"${createHash("sha256").update(raw).digest("hex")}"`;
-}
-
-async function readStoredState(stateFile) {
-  try {
-    const raw = await fs.readFile(stateFile, "utf8");
-    return { state: JSON.parse(raw), revision: stateRevision(raw) };
-  } catch (error) {
-    if (error?.code === "ENOENT") return { state: null, revision: '"empty"' };
-    throw error;
-  }
-}
-
-function writeStoredState(stateFile, nextState, expectedRevision) {
-  const write = stateWriteQueue.then(async () => {
-    if (expectedRevision !== undefined) {
-      const { revision } = await readStoredState(stateFile);
-      if (expectedRevision !== revision) return null;
-    }
-
-    await fs.mkdir(path.dirname(stateFile), { recursive: true, mode: 0o700 });
-    const raw = JSON.stringify(nextState, null, 2);
-    const tempFile = `${stateFile}.tmp`;
-    await fs.writeFile(tempFile, raw, { encoding: "utf8", mode: 0o600 });
-    await fs.rename(tempFile, stateFile);
-    return stateRevision(raw);
-  });
-  stateWriteQueue = write.catch(() => {});
-  return write;
-}
-
 async function handleStateRequest(request, response) {
   const account = accounts.identify(request);
   if (!account || account.id !== request.headers["x-sf-account"]) {
     sendJson(response, 401, { error: "sign_in_required" });
     return;
   }
-  const stateFile = path.join(saveDir, "users", account.id, "data.json");
 
   if (request.method === "GET") {
     try {
-      const { state, revision } = await readStoredState(stateFile);
+      const { state, revision } = await store.read(account.id);
+      if (request.headers["if-none-match"] === revision) {
+        response.writeHead(304, { ETag: revision, "Cache-Control": "no-store" });
+        response.end();
+        return;
+      }
       sendJson(response, 200, { state }, { ETag: revision });
     } catch {
       sendJson(response, 500, { error: "state_read_failed" });
@@ -194,7 +167,12 @@ async function handleStateRequest(request, response) {
         sendJson(response, 428, { error: "revision_required" });
         return;
       }
-      const revision = await writeStoredState(stateFile, nextState, request.headers["if-match"]);
+      const revision = await store.update(account.id, db => {
+        if (request.headers["if-match"] !== db.revision) return { result: null };
+        delete nextState._sfMcp;
+        db.state = nextState;
+        return { save: true, returnRevision: true };
+      });
       if (revision === null) {
         sendJson(response, 412, { error: "stale_state" });
         return;
@@ -254,6 +232,7 @@ async function handleStaticRequest(pathname, response) {
   }
 }
 
+const integration = createIntegration({ root: saveDir, accounts, store, port });
 const server = createServer(async (request, response) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -273,6 +252,10 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (integration.handles(requestUrl.pathname)) {
+    integration.http(request, response);
+    return;
+  }
   await handleStaticRequest(requestUrl.pathname, response);
 });
 

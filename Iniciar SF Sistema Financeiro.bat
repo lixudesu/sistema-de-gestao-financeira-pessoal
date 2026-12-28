@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 title SF Sistema de Organizacao Financeira
 
-if not exist "node_modules\lucide" (
+if not exist "node_modules\@modelcontextprotocol\sdk\package.json" (
   echo Instalando dependencias...
   call npm.cmd install
   if errorlevel 1 (

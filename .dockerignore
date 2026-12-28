@@ -9,6 +9,8 @@
 !accounts.js
 !src/
 !src/**
+!mcp/
+!mcp/*.js
 dados/
 save/
 .env*
